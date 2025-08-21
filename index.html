@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chat with Mistral AI</title>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        html, body {
+            height: 100%;
+            width: 100%;
+            font-family: 'Montserrat', sans-serif;
+            background-color: #1E1E1E;
+            color: white;
+            overflow: hidden;
+        }
+        #chat-container {
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            width: 100%;
+            background-color: #2C2C38;
+        }
+        #chat-log {
+            flex-grow: 1;
+            padding: 20px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column-reverse;
+            scrollbar-width: thin;
+            scrollbar-color: #555 #2C2C38;
+        }
+        #chat-log::-webkit-scrollbar {
+            width: 8px;
+        }
+        #chat-log::-webkit-scrollbar-thumb {
+            background-color: #555;
+            border-radius: 10px;
+        }
+        .message {
+            margin: 10px 0;
+            padding: 12px 16px;
+            border-radius: 12px;
+            max-width: 75%;
+            white-space: pre-wrap;
+            position: relative;
+            animation: fadeIn 0.3s ease-in-out;
+            word-wrap: break-word;
+        }
+        .user-message {
+            align-self: flex-end;
+            background-color: #007ACC;
+            color: white;
+            animation: slideInRight 0.3s ease-in-out;
+        }
+        .ai-message {
+            align-self: flex-start;
+            background-color: #4D4D67;
+            color: white;
+            animation: slideInLeft 0.3s ease-in-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        @keyframes slideInRight {
+            from { transform: translateX(100px); }
+            to { transform: translateX(0); }
+        }
+        @keyframes slideInLeft {
+            from { transform: translateX(-100px); }
+            to { transform: translateX(0); }
+        }
+        #input-container {
+            display: flex;
+            align-items: center;
+            padding: 10px;
+            background-color: #2C2C38;
+        }
+        #input-container input {
+            flex-grow: 1;
+            padding: 12px;
+            border: none;
+            border-radius: 8px;
+            background-color: #3E3E49;
+            color: white;
+            outline: none;
+            transition: background-color 0.2s ease;
+        }
+        #input-container input:focus {
+            background-color: #50505A;
+        }
+        #input-container button {
+            background-color: #007ACC;
+            border: none;
+            border-radius: 8px;
+            color: white;
+            padding: 12px;
+            margin-left: 10px;
+            cursor: pointer;
+            transition: background-color 0.2s ease;
+        }
+        #input-container button:hover {
+            background-color: #005fa3;
+        }
+        #typing-indicator {
+            font-size: 14px;
+            opacity: 0.6;
+            display: none;
+        }
+        #image-upload {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div id="chat-container">
+        <div id="chat-log"></div>
+        <div id="input-container">
+            <input type="text" id="user-input" placeholder="Type a message...">
+            <button onclick="sendMessage()">Send</button>
+            <button onclick="newChat()">New Chat</button>
+        </div>
+        <div id="typing-indicator">Mistral AI is typing...</div>
+    </div>
+
+    <audio id="send-sound" src="https://www.myinstants.com/media/sounds/pop.mp3" preload="auto"></audio>
+    <audio id="receive-sound" src="https://www.myinstants.com/media/sounds/message-received.mp3" preload="auto"></audio>
+
+    <script>
+        const apiKey = "zK13xS8Kp0OVEwpX1jOkAxyIkLklANO3"; // Mistral AI key
+        const model = "pixtral-12b-2409"; // Mistral AI model ID
+        const embeddingModel = "mistral-embed"; // Mistral Embedding Model
+
+        const sendSound = document.getElementById("send-sound");
+        const receiveSound = document.getElementById("receive-sound");
+        const chatLog = document.getElementById("chat-log");
+        const userInput = document.getElementById("user-input");
+        const typingIndicator = document.getElementById("typing-indicator");
+
+        // Load previous messages from local storage
+        let chatHistory = JSON.parse(localStorage.getItem("chatMessages")) || [];
+        chatHistory.forEach(message => addMessageToChat(message.text, message.className));
+
+        userInput.addEventListener("keydown", function(event) {
+            if (event.key === "Enter") {
+                sendMessage();
+            }
+        });
+
+        // Handle sending message
+        function sendMessage() {
+            const message = userInput.value.trim();
+            if (message === "") return;
+
+            addMessageToChat(message, "user-message");
+            sendSound.play(); // Play sound on sending message
+            userInput.value = "";
+
+            chatHistory.push({ text: message, className: "user-message" });
+            saveChatHistory();
+
+            fetchResponse(message);
+        }
+
+        // Add message to the chat log
+        function addMessageToChat(text, className) {
+            const messageElement = document.createElement("div");
+            messageElement.classList.add("message", className);
+            messageElement.innerText = text;
+            chatLog.prepend(messageElement);
+
+            chatLog.scrollTo({ top: chatLog.scrollHeight, behavior: "smooth" });
+        }
+
+        // Fetch AI response from Mistral API
+        function fetchResponse(message) {
+            typingIndicator.style.display = "block";
+
+            fetch("https://api.mistral.ai/v1/chat/completions", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Authorization": `Bearer ${apiKey}`
+                },
+                body: JSON.stringify({
+                    model: model,
+                    messages: [{ "role": "user", "content": message }]
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                typingIndicator.style.display = "none";
+                const aiMessage = data.choices[0].message.content;
+
+                // Delay before showing AI message
+                setTimeout(() => {
+                    addTypingEffect(aiMessage, "ai-message");
+                    receiveSound.play(); // Play sound on receiving response
+                }, 350); // 350 ms delay
+            })
+            .catch(error => {
+                typingIndicator.style.display = "none";
+                console.error("Error:", error);
+                addMessageToChat("Unable to get a response from Mistral AI.", "ai-message");
+            });
+        }
+
+        // Add typing effect for AI response
+        function addTypingEffect(text, className) {
+            const messageElement = document.createElement("div");
+            messageElement.classList.add("message", className);
+            chatLog.prepend(messageElement);
+
+            let i = 0;
+            const typingSpeed = 3.5; // Typing speed in ms
+
+            function typeCharacter() {
+                if (i < text.length) {
+                    messageElement.innerHTML += text.charAt(i) === " " ? "&nbsp;" : text.charAt(i);
+                    i++;
+                    setTimeout(typeCharacter, typingSpeed);
+                }
+            }
+
+            typeCharacter();
+
+            // Store AI message in history
+            chatHistory.push({ text: text, className: "ai-message" });
+            saveChatHistory();
+        }
+
+        // Save chat history to local storage
+        function saveChatHistory() {
+            if (chatHistory.length > 10) {
+                chatHistory.shift(); // Remove oldest message if over 10
+            }
+            localStorage.setItem("chatMessages", JSON.stringify(chatHistory));
+        }
+
+        // New Chat function
+        function newChat() {
+            // Clear the chat log
+            chatLog.innerHTML = '';
+            // Clear previous messages from local storage
+            chatHistory = [];
+            localStorage.removeItem("chatMessages");
+        }
+    </script>
+</body>
+</html>
